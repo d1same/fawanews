@@ -86,7 +86,13 @@ object PageScriptRunner {
 
     private fun absolute(pageUrl: String, link: String): String? {
         if (link.isEmpty() || link.contains(' ')) return null
-        val resolved = runCatching { URI(pageUrl).resolve(link).toString() }.getOrNull() ?: return null
+        val normalized = if (link.startsWith("//")) {
+            val scheme = runCatching { URI(pageUrl).scheme }.getOrNull()?.takeIf { it.isNotBlank() } ?: "http"
+            "$scheme:$link"
+        } else {
+            link
+        }
+        val resolved = runCatching { URI(pageUrl).resolve(normalized).toString() }.getOrNull() ?: return null
         return resolved.takeIf { it.startsWith("http://") || it.startsWith("https://") }
     }
 
@@ -94,12 +100,19 @@ object PageScriptRunner {
         var window = this, self = this, top = this, parent = this, globalThis = this;
         var __found = [];
         Math.random = function() { return 0; };
+        function __scanHtml(s) {
+          if (typeof s !== 'string') return;
+          var re = /((?:https?:)?\/\/[^\s"'<>]+\.(?:m3u8|mpd|mp4)(?:\?[^\s"'<>]*)?)/ig;
+          var m;
+          while ((m = re.exec(s)) !== null) { __found.push(m[1]); }
+        }
         function __add(v) {
           if (v == null) return;
-          if (typeof v === 'string') { __found.push(v); return; }
+          if (typeof v === 'string') { __found.push(v); __scanHtml(v); return; }
           if (typeof v !== 'object') return;
           if (typeof v.length === 'number') { for (var i = 0; i < v.length; i++) __add(v[i]); return; }
-          __add(v.source); __add(v.sources); __add(v.src); __add(v.file); __add(v.url); __add(v.playlist);
+          __add(v.source); __add(v.sources); __add(v.src); __add(v.file); __add(v.url);
+          __add(v.playlist); __add(v.stream); __add(v.hls); __add(v.video);
         }
         var __timers = [];
         function setTimeout(f) { if (typeof f === 'function') __timers.push(f); return __timers.length; }
@@ -112,11 +125,11 @@ object PageScriptRunner {
         }
         function __element(tag) {
           var el = {
-            tagName: String(tag || 'div').toUpperCase(), style: {}, dataset: {}, children: [], innerHTML: '',
+            tagName: String(tag || 'div').toUpperCase(), style: {}, dataset: {}, children: [],
             classList: { add: function() {}, remove: function() {}, toggle: function() {}, contains: function() { return false; } },
             appendChild: function(c) { this.children.push(c); return c; },
             removeChild: function(c) { return c; }, insertBefore: function(c) { return c; },
-            setAttribute: function(k, v) { if (k === 'src' || k === 'data-src') __add(String(v)); this[k] = v; },
+            setAttribute: function(k, v) { if (k === 'src' || k === 'data-src' || k === 'data-stream') __add(String(v)); this[k] = v; },
             getAttribute: function(k) { return this[k] || null; },
             addEventListener: function() {}, removeEventListener: function() {},
             querySelector: function() { return __element(); }, querySelectorAll: function() { return []; },
@@ -124,6 +137,8 @@ object PageScriptRunner {
           };
           var src = '';
           Object.defineProperty(el, 'src', { get: function() { return src; }, set: function(v) { src = String(v); __add(src); } });
+          var innerHtml = '';
+          Object.defineProperty(el, 'innerHTML', { get: function() { return innerHtml; }, set: function(v) { innerHtml = String(v); __scanHtml(innerHtml); } });
           return el;
         }
         var document = {
@@ -136,7 +151,8 @@ object PageScriptRunner {
           getElementsByClassName: function() { return []; },
           querySelector: function() { return __element(); }, querySelectorAll: function() { return []; },
           createElement: function(t) { return __element(t); }, createTextNode: function() { return __element(); },
-          write: function() {}, writeln: function() {},
+          write: function(s) { __scanHtml(String(s || '')); },
+          writeln: function(s) { __scanHtml(String(s || '')); },
           addEventListener: function(n, f) { if (typeof f === 'function') __timers.push(f); },
           removeEventListener: function() {}
         };
@@ -167,7 +183,8 @@ object PageScriptRunner {
           if (typeof x === 'function') __timers.push(x);
           var q = {};
           var chain = function() { return q; };
-          ['on', 'click', 'html', 'text', 'attr', 'css', 'append', 'find', 'each', 'hide', 'show', 'addClass', 'removeClass'].forEach(function(m) { q[m] = chain; });
+          ['on', 'click', 'text', 'attr', 'css', 'append', 'find', 'each', 'hide', 'show', 'addClass', 'removeClass'].forEach(function(m) { q[m] = chain; });
+          q.html = function(s) { if (typeof s === 'string') __scanHtml(s); return q; };
           q.ready = function(f) { if (typeof f === 'function') __timers.push(f); return q; };
           return q;
         }
@@ -199,6 +216,12 @@ object PageScriptRunner {
           return p;
         }
         function Playerjs(o) { __add(o); }
+        function Artplayer(o) { __add(o); }
+        function DPlayer(o) { __add(o); }
+        function Plyr(el, o) { __add(o); }
+        function fluidPlayer(el, o) { __add(o); }
+        var OvenPlayer = { create: function(el, o) { __add(o); return {}; } };
+        var shaka = { Player: function() { this.load = function(u) { __add(u); }; } };
         var dashjs = { MediaPlayer: function() { return { create: function() { return {
           initialize: function(e, u) { __add(u); }, attachSource: function(u) { __add(u); }
         }; } }; } };
@@ -207,7 +230,7 @@ object PageScriptRunner {
           var out = [];
           for (var i = 0; i < __found.length; i++) out.push(String(__found[i]));
           // Media links left in page variables, for players this file does not stand in for.
-          var media = /^(https?:)?\/\/\S+\.(m3u8|mpd)(\?|$)/i;
+          var media = /^(https?:)?\/\/\S+\.(m3u8|mpd|mp4)(\?|$)/i;
           var names = Object.keys(window);
           for (var j = 0; j < names.length; j++) {
             if (names[j].indexOf('__') === 0) continue;

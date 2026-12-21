@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import sc.fawanews.app.R
+import sc.fawanews.app.data.EventStatus
 import sc.fawanews.app.data.ScoreGame
 import sc.fawanews.app.ui.TvFocusStyles
 import sc.fawanews.app.ui.theme.PlexColors
@@ -45,8 +46,13 @@ fun ScoreGameCard(
     onFocusChange: ((Boolean) -> Unit)? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val pad = if (compact) 10.dp else 14.dp
+    val pad = if (compact) 11.dp else 14.dp
     val canWatch = onClick != null
+    val awayNum = game.awayScore.toIntOrNull()
+    val homeNum = game.homeScore.toIntOrNull()
+    val awayLeading = awayNum != null && homeNum != null && awayNum > homeNum
+    val homeLeading = awayNum != null && homeNum != null && homeNum > awayNum
+
     Card(
         modifier = modifier
             .then(
@@ -64,15 +70,18 @@ fun ScoreGameCard(
                 if (focusable || canWatch) onFocusChange?.invoke(it.isFocused)
             },
         shape = RoundedCornerShape(if (compact) 12.dp else 16.dp),
-        border = if (focusable && focused) {
-            BorderStroke(TvFocusStyles.focusBorder, TvFocusStyles.focusGlow)
-        } else {
-            null
-        },
-        colors = CardDefaults.cardColors(
-            containerColor = if (focusable) PlexColors.card else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            width = if (focusable && focused) TvFocusStyles.focusBorder else 1.dp,
+            color = if (focusable && focused) {
+                TvFocusStyles.focusGlow
+            } else {
+                PlexColors.divider.copy(alpha = 0.65f)
+            },
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (focused && focusable) 6.dp else 1.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (focused && focusable) PlexColors.cardElevated else PlexColors.card,
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (focused && focusable) 8.dp else 2.dp),
     ) {
         Column(
             Modifier.padding(pad),
@@ -80,14 +89,14 @@ fun ScoreGameCard(
         ) {
             Row(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     when {
                         showLeague -> game.leagueLabel
-                        game.startTimeLabel != null -> game.startTimeLabel
-                        else -> game.statusLabel
+                        game.startTimeLabel != null -> "${game.leagueLabel} · ${game.startTimeLabel}"
+                        else -> "${game.leagueLabel} · ${game.statusLabel}"
                     },
                     style = MaterialTheme.typography.labelMedium,
                     color = PlexColors.textSecondary,
@@ -96,32 +105,27 @@ fun ScoreGameCard(
                     modifier = Modifier.weight(1f),
                 )
                 if (game.streamPagePath != null) {
-                    Surface(color = PlexColors.accent, shape = RoundedCornerShape(4.dp)) {
+                    Surface(color = PlexColors.accent, shape = RoundedCornerShape(6.dp)) {
                         Text(
                             stringResource(R.string.score_watch),
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = PlexColors.canvas,
                         )
                     }
                 }
-                if (game.isLive) {
-                    Surface(color = PlexColors.liveRed, shape = RoundedCornerShape(4.dp)) {
-                        Text(
-                            "LIVE",
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onError,
-                        )
-                    }
+                when {
+                    game.isLive -> EventStatusBadge(status = EventStatus.LIVE)
+                    game.isFinished -> EventStatusBadge(status = EventStatus.FINAL)
+                    else -> EventStatusBadge(status = EventStatus.COMING_SOON)
                 }
             }
             if (game.awayTeam.isBlank()) {
                 Text(
                     game.homeTeam,
                     style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     color = PlexColors.textPrimary,
@@ -132,6 +136,7 @@ fun ScoreGameCard(
                     score = game.awayScore,
                     logoUrl = game.awayLogoUrl,
                     record = game.awayRecord,
+                    leading = awayLeading,
                     compact = compact,
                 )
                 ScoreTeamRow(
@@ -139,6 +144,7 @@ fun ScoreGameCard(
                     score = game.homeScore,
                     logoUrl = game.homeLogoUrl,
                     record = game.homeRecord,
+                    leading = homeLeading,
                     compact = compact,
                 )
             }
@@ -152,7 +158,7 @@ fun ScoreGameCard(
                 Text(
                     footer,
                     style = MaterialTheme.typography.labelSmall,
-                    color = PlexColors.textSecondary.copy(alpha = 0.9f),
+                    color = PlexColors.textSecondary.copy(alpha = 0.88f),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -167,6 +173,7 @@ private fun ScoreTeamRow(
     score: String,
     logoUrl: String?,
     record: String?,
+    leading: Boolean,
     compact: Boolean,
 ) {
     val logoSize = if (compact) 28.dp else FawaIconSizes.teamLogo
@@ -188,9 +195,10 @@ private fun ScoreTeamRow(
                 Text(
                     name,
                     style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+                    fontWeight = if (leading) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    color = PlexColors.textPrimary,
+                    color = if (leading) PlexColors.textPrimary else PlexColors.textPrimary.copy(alpha = 0.86f),
                 )
                 if (!record.isNullOrBlank()) {
                     Text(
@@ -205,7 +213,7 @@ private fun ScoreTeamRow(
             score,
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
-            color = PlexColors.accentBright,
+            color = if (leading) PlexColors.accentBright else PlexColors.textSecondary,
         )
     }
 }

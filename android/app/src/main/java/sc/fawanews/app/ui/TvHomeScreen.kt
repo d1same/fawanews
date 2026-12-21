@@ -1,23 +1,27 @@
 package sc.fawanews.app.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,9 +29,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
@@ -40,11 +44,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.runtime.withFrameMillis
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import sc.fawanews.app.R
 import sc.fawanews.app.data.ScheduleItem
+import sc.fawanews.app.data.leagueLabel
 import sc.fawanews.app.ui.TvLayout.contentPadding
 import sc.fawanews.app.ui.TvLayout.gridColumns
 import sc.fawanews.app.ui.TvLayout.gridGap
@@ -64,6 +68,8 @@ fun TvHomeScreen(
     onScoresRefresh: () -> Unit,
     onTabSelect: (HomeTab) -> Unit,
     onCategorySelect: (String?) -> Unit,
+    onStatusFilterSelect: (ScheduleStatusFilter) -> Unit,
+    onClearFilters: () -> Unit,
     onScoreLeagueSelect: (String?) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onItemClick: (ScheduleItem) -> Unit,
@@ -134,6 +140,13 @@ fun TvHomeScreen(
         }
     }
 
+    val categoryCounts = remember(state.liveItems) {
+        state.liveItems.groupingBy { it.leagueLabel() }.eachCount()
+    }
+    val hasActiveFilters = state.selectedCategory != null ||
+        state.statusFilter != ScheduleStatusFilter.ALL ||
+        state.searchQuery.isNotBlank()
+
     LaunchedEffect(
         state.tvFocusRequest,
         isScores,
@@ -190,13 +203,20 @@ fun TvHomeScreen(
     ) {
         TvSideMenu(
             selectedTab = state.selectedTab,
+            liveNowCount = state.liveNowCount,
+            comingSoonCount = state.comingSoonCount,
+            totalLiveCount = state.liveItems.size,
+            statusFilter = state.statusFilter,
             categories = state.liveCategories,
+            categoryCounts = categoryCounts,
             selectedCategory = state.selectedCategory,
             selectedScoreLeague = scoresState.selectedLeague,
             scoreLeagues = scoresState.leagues,
             onTabSelect = onTabSelect,
+            onStatusFilterSelect = onStatusFilterSelect,
             onCategorySelect = onCategorySelect,
             onScoreLeagueSelect = onScoreLeagueSelect,
+            onRefresh = { if (isScores) onScoresRefresh() else onRefresh() },
             menuFocusFor = ::menuFocusFor,
             onMenuFocused = onTvMenuFocused,
             onDpadRight = ::moveRightFromMenu,
@@ -224,8 +244,9 @@ fun TvHomeScreen(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 6.dp),
+                    .padding(bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Column {
                     Image(
@@ -234,21 +255,54 @@ fun TvHomeScreen(
                         modifier = Modifier.height(FawaIconSizes.brandWordmark),
                         contentScale = ContentScale.Fit,
                     )
+                    val activeBreadcrumb = buildList {
+                        add(
+                            when (state.selectedTab) {
+                                HomeTab.LIVE -> stringResource(R.string.menu_live)
+                                HomeTab.SCORES -> stringResource(R.string.menu_scores)
+                                HomeTab.NEWS -> stringResource(R.string.menu_news)
+                            },
+                        )
+                        if (state.selectedTab == HomeTab.LIVE) {
+                            if (state.statusFilter != ScheduleStatusFilter.ALL) {
+                                add(state.statusFilter.label)
+                            }
+                            state.selectedCategory?.let { add(it) }
+                        } else if (state.selectedTab == HomeTab.SCORES) {
+                            scoresState.selectedLeague?.let { add(it) }
+                        }
+                    }.joinToString(" · ")
                     Text(
-                        text = when (state.selectedTab) {
-                            HomeTab.LIVE -> stringResource(R.string.menu_live)
-                            HomeTab.SCORES -> stringResource(R.string.menu_scores)
-                            HomeTab.NEWS -> stringResource(R.string.menu_news)
-                        } + state.selectedCategory?.let { " · $it" }.orEmpty(),
+                        text = activeBreadcrumb,
                         style = MaterialTheme.typography.labelMedium,
                         color = PlexColors.accent,
                     )
                 }
+
+                if (state.selectedTab == HomeTab.LIVE && state.liveItems.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (state.liveNowCount > 0) {
+                            HeaderCountPill(
+                                text = "${state.liveNowCount} Live",
+                                containerColor = PlexColors.liveRed.copy(alpha = 0.22f),
+                                borderColor = PlexColors.liveRed.copy(alpha = 0.65f),
+                                contentColor = PlexColors.textPrimary,
+                            )
+                        }
+                        if (state.comingSoonCount > 0) {
+                            HeaderCountPill(
+                                text = "${state.comingSoonCount} Coming Soon",
+                                containerColor = PlexColors.comingSoonSurface,
+                                borderColor = PlexColors.comingSoonAmber.copy(alpha = 0.65f),
+                                contentColor = PlexColors.comingSoonAmber,
+                            )
+                        }
+                    }
+                }
+
                 LastUpdatedLabel(
                     updatedAtMillis = if (isScores) scoresState.lastUpdatedMillis else state.lastUpdatedMillis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 12.dp),
+                    modifier = Modifier.weight(1f),
                     textAlignEnd = true,
                 )
             }
@@ -282,8 +336,23 @@ fun TvHomeScreen(
                 )
             } else when {
                 state.error != null && state.items.isEmpty() -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(
+                        Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
                         Text(stringResource(R.string.error_load), color = MaterialTheme.colorScheme.error)
+                        Spacer(Modifier.height(14.dp))
+                        Button(
+                            onClick = onRefresh,
+                            modifier = Modifier.tvClickOnCenter(onRefresh),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = PlexColors.accent,
+                                contentColor = PlexColors.canvas,
+                            ),
+                        ) {
+                            Text(stringResource(R.string.retry), fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
                 state.isLoading && state.items.isEmpty() -> {
@@ -292,14 +361,30 @@ fun TvHomeScreen(
                     }
                 }
                 listItems.isEmpty() -> {
-                    Text(
-                        when {
-                            state.searchQuery.isNotBlank() -> stringResource(R.string.search_empty)
-                            state.selectedTab == HomeTab.LIVE -> stringResource(R.string.empty_live)
-                            else -> stringResource(R.string.empty_news)
-                        },
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
-                    )
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .padding(top = 32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            when {
+                                state.searchQuery.isNotBlank() -> stringResource(R.string.search_empty)
+                                state.selectedTab == HomeTab.LIVE -> stringResource(R.string.empty_live)
+                                else -> stringResource(R.string.empty_news)
+                            },
+                            color = PlexColors.textSecondary,
+                        )
+                        if (hasActiveFilters) {
+                            OutlinedButton(
+                                onClick = onClearFilters,
+                                modifier = Modifier.tvClickOnCenter(onClearFilters),
+                            ) {
+                                Text(stringResource(R.string.reset_filters), color = PlexColors.textPrimary)
+                            }
+                        }
+                    }
                 }
                 else -> {
                     TvEventGrid(
@@ -335,15 +420,44 @@ fun TvHomeScreen(
 }
 
 @Composable
+private fun HeaderCountPill(
+    text: String,
+    containerColor: androidx.compose.ui.graphics.Color,
+    borderColor: androidx.compose.ui.graphics.Color,
+    contentColor: androidx.compose.ui.graphics.Color,
+) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = containerColor,
+        border = BorderStroke(0.75.dp, borderColor),
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = contentColor,
+        )
+    }
+}
+
+@Composable
 private fun TvSideMenu(
     selectedTab: HomeTab,
+    liveNowCount: Int,
+    comingSoonCount: Int,
+    totalLiveCount: Int,
+    statusFilter: ScheduleStatusFilter,
     categories: List<String>,
+    categoryCounts: Map<String, Int>,
     selectedCategory: String?,
     selectedScoreLeague: String?,
     scoreLeagues: List<String>,
     onTabSelect: (HomeTab) -> Unit,
+    onStatusFilterSelect: (ScheduleStatusFilter) -> Unit,
     onCategorySelect: (String?) -> Unit,
     onScoreLeagueSelect: (String?) -> Unit,
+    onRefresh: () -> Unit,
     menuFocusFor: (String) -> FocusRequester,
     onMenuFocused: (String) -> Unit,
     onDpadRight: () -> Unit,
@@ -351,8 +465,9 @@ private fun TvSideMenu(
 ) {
     Surface(
         modifier = modifier.fillMaxHeight(),
-        shape = RoundedCornerShape(6.dp),
+        shape = RoundedCornerShape(10.dp),
         color = TvFocusStyles.menuPanel,
+        border = BorderStroke(1.dp, PlexColors.divider.copy(alpha = 0.5f)),
         tonalElevation = 0.dp,
     ) {
         Column(
@@ -360,17 +475,19 @@ private fun TvSideMenu(
                 .fillMaxHeight()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 6.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(0.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
         ) {
             Text(
                 stringResource(R.string.menu_title),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.42f),
-                modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
+                modifier = Modifier.padding(start = 6.dp, bottom = 4.dp),
             )
             TvMenuItem(
                 label = stringResource(R.string.menu_live),
                 selected = selectedTab == HomeTab.LIVE,
+                badge = liveNowCount.takeIf { it > 0 }?.toString(),
+                badgeColor = PlexColors.liveRed,
                 onClick = { onTabSelect(HomeTab.LIVE) },
                 modifier = Modifier.focusRequester(menuFocusFor(TvMenuFocusKeys.LIVE)),
                 onDpadRight = onDpadRight,
@@ -392,10 +509,58 @@ private fun TvSideMenu(
                 onDpadRight = onDpadRight,
                 onFocused = { onMenuFocused(TvMenuFocusKeys.NEWS) },
             )
+            TvMenuItem(
+                label = stringResource(R.string.menu_refresh),
+                selected = false,
+                onClick = onRefresh,
+                modifier = Modifier.focusRequester(menuFocusFor(TvMenuFocusKeys.REFRESH)),
+                onDpadRight = onDpadRight,
+                onFocused = { onMenuFocused(TvMenuFocusKeys.REFRESH) },
+            )
+
+            if (selectedTab == HomeTab.LIVE && totalLiveCount > 0) {
+                Text(
+                    stringResource(R.string.menu_status),
+                    modifier = Modifier.padding(top = 8.dp, start = 6.dp, bottom = 2.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.38f),
+                )
+                TvMenuItem(
+                    label = "All",
+                    selected = statusFilter == ScheduleStatusFilter.ALL,
+                    badge = totalLiveCount.toString(),
+                    onClick = { onStatusFilterSelect(ScheduleStatusFilter.ALL) },
+                    modifier = Modifier.focusRequester(menuFocusFor(TvMenuFocusKeys.STATUS_ALL)),
+                    onDpadRight = onDpadRight,
+                    onFocused = { onMenuFocused(TvMenuFocusKeys.STATUS_ALL) },
+                )
+                TvMenuItem(
+                    label = "Live Now",
+                    selected = statusFilter == ScheduleStatusFilter.LIVE_NOW,
+                    badge = liveNowCount.toString(),
+                    badgeColor = if (liveNowCount > 0) PlexColors.liveRed.copy(alpha = 0.7f) else PlexColors.divider,
+                    onClick = { onStatusFilterSelect(ScheduleStatusFilter.LIVE_NOW) },
+                    modifier = Modifier.focusRequester(menuFocusFor(TvMenuFocusKeys.STATUS_LIVE)),
+                    onDpadRight = onDpadRight,
+                    onFocused = { onMenuFocused(TvMenuFocusKeys.STATUS_LIVE) },
+                )
+                TvMenuItem(
+                    label = "Coming Soon",
+                    selected = statusFilter == ScheduleStatusFilter.COMING_SOON,
+                    badge = comingSoonCount.toString(),
+                    badgeColor = if (comingSoonCount > 0) PlexColors.comingSoonSurface else PlexColors.divider,
+                    onClick = { onStatusFilterSelect(ScheduleStatusFilter.COMING_SOON) },
+                    modifier = Modifier.focusRequester(menuFocusFor(TvMenuFocusKeys.STATUS_SOON)),
+                    onDpadRight = onDpadRight,
+                    onFocused = { onMenuFocused(TvMenuFocusKeys.STATUS_SOON) },
+                )
+            }
+
             if (selectedTab == HomeTab.SCORES) {
                 Text(
                     stringResource(R.string.menu_leagues),
-                    modifier = Modifier.padding(top = 6.dp, start = 4.dp, bottom = 2.dp),
+                    modifier = Modifier.padding(top = 8.dp, start = 6.dp, bottom = 2.dp),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.38f),
@@ -421,10 +586,10 @@ private fun TvSideMenu(
                     )
                 }
             }
-            if (categories.isNotEmpty() && selectedTab != HomeTab.SCORES) {
+            if (categories.isNotEmpty() && selectedTab == HomeTab.LIVE) {
                 Text(
                     stringResource(R.string.menu_sports),
-                    modifier = Modifier.padding(top = 6.dp, start = 4.dp, bottom = 2.dp),
+                    modifier = Modifier.padding(top = 8.dp, start = 6.dp, bottom = 2.dp),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.38f),
@@ -442,6 +607,7 @@ private fun TvSideMenu(
                     TvMenuItem(
                         label = category,
                         selected = selectedCategory == category,
+                        badge = categoryCounts[category]?.toString(),
                         onClick = { onCategorySelect(category) },
                         modifier = Modifier.focusRequester(menuFocusFor(key)),
                         onDpadRight = onDpadRight,

@@ -4,11 +4,15 @@
     <string name="schedule_title">Live schedule</string>
     <string name="news_title">Sports news</string>
     <string name="refresh">Refresh</string>
+    <string name="retry">Try again</string>
+    <string name="reset_filters">Clear filters</string>
     <string name="back">Back</string>
     <string name="loading">Loading…</string>
     <string name="error_load">Could not load schedule. Check your connection and try again.</string>
     <string name="no_stream">No stream found for this item.</string>
     <string name="live_badge">LIVE</string>
+    <string name="coming_soon_badge">COMING SOON</string>
+    <string name="final_badge">FINAL</string>
     <string name="read_article">Read article</string>
     <string name="article_empty">No article text on this page.</string>
     <string name="article_back_hint">Press Back on your remote to return to the list.</string>
@@ -16,6 +20,8 @@
     <string name="menu_live">Live</string>
     <string name="menu_news">News</string>
     <string name="menu_scores">Scores</string>
+    <string name="menu_refresh">Refresh</string>
+    <string name="menu_status">Status</string>
     <string name="scores_source_note">Today\'s live matches · scores refresh automatically</string>
     <string name="scores_empty">No matches on the live list right now.</string>
     <string name="score_watch">Watch</string>
@@ -23,7 +29,7 @@
     <string name="menu_sports">Sport</string>
     <string name="menu_leagues">Leagues</string>
     <string name="updated_ago">Updated %1$s · auto-refresh on</string>
-    <string name="empty_live">No live games in this filter. Try All or refresh.</string>
+    <string name="empty_live">No games match this filter. Try All or refresh.</string>
     <string name="empty_news">No news items right now.</string>
     <string name="update_title">Update available</string>
     <string name="update_body">Version %1$s is ready. Install it now?</string>
@@ -32,11 +38,18 @@
     <string name="update_downloading">Downloading the update…</string>
     <string name="update_failed">Could not download the update. Try again next time you open the app.</string>
     <string name="refresh_stream">Refresh stream</string>
+    <string name="check_now">Check now</string>
+    <string name="scheduled_for">Starts at %1$s</string>
+    <string name="starts_in_label">KICKOFF IN</string>
     <string name="stream_option">Source %1$d</string>
     <string name="player_hint">Tap video for play/pause · Settings = quality</string>
     <string name="player_hint_tv">D-pad OK = play/pause · Settings up to 2K</string>
-    <string name="stream_waiting_body">No stream link yet. It will start on its own once the game goes live.</string>
+    <string name="stream_waiting_body">Stream hasn\'t started yet. Checking automatically every 30s — playback will start as soon as it goes live.</string>
+    <string name="stream_waiting_body_multi">Monitoring %1$d channels every 30s — playback will start automatically as soon as any stream goes live.</string>
     <string name="select_quality">Video quality</string>
+    <string name="aspect_fit">Fit</string>
+    <string name="aspect_zoom">Zoom</string>
+    <string name="aspect_fill">Fill</string>
     <string name="open_menu">Open menu</string>
     <string name="filter_active">Filter: %1$s</string>
     <string name="search">Search</string>

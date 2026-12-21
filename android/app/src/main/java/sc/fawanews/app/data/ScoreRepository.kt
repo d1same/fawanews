@@ -112,6 +112,9 @@ class ScoreRepository(
             }
             val broadcastLabel = competition.parseBroadcast()
             val startTimeLabel = event.formatStartTime(state)
+            val kickoffEpochMillis = event.string("date")?.let { raw ->
+                runCatching { Instant.parse(raw).toEpochMilli() }.getOrNull()
+            }
 
             return ScoreGame(
                 id = id,
@@ -131,6 +134,7 @@ class ScoreRepository(
                 venueLocation = venueLocation,
                 broadcastLabel = broadcastLabel,
                 startTimeLabel = startTimeLabel,
+                kickoffEpochMillis = kickoffEpochMillis,
             )
         }
 

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,6 +43,8 @@ fun TvMenuItem(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    badge: String? = null,
+    badgeColor: Color = PlexColors.divider,
     onDpadRight: (() -> Unit)? = null,
     onFocused: (() -> Unit)? = null,
 ) {
@@ -101,7 +104,9 @@ fun TvMenuItem(
         )
         Text(
             label,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 6.dp, vertical = 5.dp),
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = when {
                 focused -> FontWeight.SemiBold
@@ -112,5 +117,20 @@ fun TvMenuItem(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
+        if (!badge.isNullOrBlank()) {
+            Surface(
+                modifier = Modifier.padding(end = 6.dp),
+                shape = RoundedCornerShape(6.dp),
+                color = badgeColor,
+            ) {
+                Text(
+                    text = badge,
+                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = PlexColors.textPrimary,
+                )
+            }
+        }
     }
 }

@@ -14,7 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -139,6 +139,8 @@ class MainActivity : ComponentActivity() {
                         onScoresRefresh = { vm.refreshScores(showSpinner = true) },
                         onTabSelect = vm::selectTab,
                         onCategorySelect = vm::selectCategory,
+                        onStatusFilterSelect = vm::selectStatusFilter,
+                        onClearFilters = vm::clearFilters,
                         onScoreLeagueSelect = vm::selectScoreLeague,
                         onSearchQueryChange = vm::setSearchQuery,
                         onItemClick = vm::openItem,
@@ -158,6 +160,8 @@ class MainActivity : ComponentActivity() {
                         onScoresRefresh = { vm.refreshScores(showSpinner = true) },
                         onTabSelect = vm::selectTab,
                         onCategorySelect = vm::selectCategory,
+                        onStatusFilterSelect = vm::selectStatusFilter,
+                        onClearFilters = vm::clearFilters,
                         onScoreLeagueSelect = vm::selectScoreLeague,
                         onSearchQueryChange = vm::setSearchQuery,
                         onItemClick = vm::openItem,

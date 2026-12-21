@@ -5,17 +5,32 @@ import android.view.KeyEvent
 import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -29,15 +44,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -49,18 +67,32 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.R as MediaUiR
 import sc.fawanews.app.R
+import sc.fawanews.app.data.EventStatus
+import sc.fawanews.app.data.StreamRequestHeaders
+import sc.fawanews.app.data.StreamSource
 import sc.fawanews.app.isTelevision
+import sc.fawanews.app.ui.TvFocusStyles
+import sc.fawanews.app.ui.components.EventStatusBadge
 import sc.fawanews.app.ui.components.FawaIcon
 import sc.fawanews.app.ui.components.FawaIconSizes
 import sc.fawanews.app.ui.theme.PlexColors
 import sc.fawanews.app.ui.tvClickOnCenter
+
+private enum class AspectOption(val resizeMode: Int, val labelRes: Int) {
+    FIT(AspectRatioFrameLayout.RESIZE_MODE_FIT, R.string.aspect_fit),
+    ZOOM(AspectRatioFrameLayout.RESIZE_MODE_ZOOM, R.string.aspect_zoom),
+    FILL(AspectRatioFrameLayout.RESIZE_MODE_FILL, R.string.aspect_fill),
+    ;
+
+    fun next(): AspectOption = entries[(ordinal + 1) % entries.size]
+}
 
 @OptIn(UnstableApi::class)
 @Composable
 fun NativePlayer(
     title: String,
     streamUrl: String,
-    streamUrls: List<String>,
+    streamSources: List<StreamSource>,
     activeStreamIndex: Int,
     playAttempt: Int,
     isRefreshing: Boolean,
@@ -76,10 +108,18 @@ fun NativePlayer(
     val context = LocalContext.current
     val focusRequester = remember { FocusRequester() }
     var isFullscreen by remember { mutableStateOf(false) }
+    var aspectOption by remember { mutableStateOf(AspectOption.FIT) }
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
     var controlsVisible by remember { mutableStateOf(true) }
     val preferTvQuality = context.isTelevision()
     val backInteraction = remember { MutableInteractionSource() }
+    val activeSource = streamSources.getOrNull(activeStreamIndex)
+    val requestHeaders = remember(activeSource?.referer, activeSource?.includeOrigin) {
+        StreamRequestHeaders.forSource(
+            referer = activeSource?.referer,
+            includeOrigin = activeSource?.includeOrigin ?: true,
+        )
+    }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -94,8 +134,13 @@ fun NativePlayer(
     }
 
     var safeDecoding by remember { mutableStateOf(SafeDecoding.isOn(context)) }
-    val exoPlayer = remember(preferTvQuality, safeDecoding) {
-        FawaPlayerFactory.create(context, preferTvQuality = preferTvQuality, safeDecoding = safeDecoding)
+    val exoPlayer = remember(preferTvQuality, safeDecoding, requestHeaders) {
+        FawaPlayerFactory.create(
+            context = context,
+            preferTvQuality = preferTvQuality,
+            safeDecoding = safeDecoding,
+            requestHeaders = requestHeaders,
+        )
     }
     val liveRecovery = remember(exoPlayer) { LiveRecovery(exoPlayer) }
     var playbackState by remember(exoPlayer) { mutableIntStateOf(exoPlayer.playbackState) }
@@ -221,7 +266,7 @@ fun NativePlayer(
                 PlayerView(ctx).apply {
                     player = exoPlayer
                     useController = true
-                    controllerShowTimeoutMs = 3_000
+                    controllerShowTimeoutMs = 4_000
                     setControllerVisibilityListener(
                         PlayerView.ControllerVisibilityListener { visibility ->
                             controlsVisible = visibility == View.VISIBLE
@@ -232,7 +277,7 @@ fun NativePlayer(
                     setShowPreviousButton(false)
                     setShowRewindButton(false)
                     setShowFastForwardButton(false)
-                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    resizeMode = aspectOption.resizeMode
                     setArtworkDisplayMode(PlayerView.ARTWORK_DISPLAY_MODE_OFF)
                     if (preferTvQuality) {
                         setShowSubtitleButton(false)
@@ -248,6 +293,7 @@ fun NativePlayer(
             },
             update = { view ->
                 view.player = exoPlayer
+                view.resizeMode = aspectOption.resizeMode
                 trimPlayerController(view, preferTvQuality)
                 if (!preferTvQuality) {
                     view.setFullscreenButtonState(isFullscreen)
@@ -263,34 +309,193 @@ fun NativePlayer(
             )
         }
 
-        if (!isFullscreen && controlsVisible) {
-            IconButton(
-                onClick = onBack,
+        if (controlsVisible) {
+            Column(
                 modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(4.dp)
-                    .size(FawaIconSizes.touchTarget)
-                    .then(
-                        if (preferTvQuality) {
-                            Modifier
-                                .focusable(interactionSource = backInteraction)
-                                .tvClickOnCenter(onBack)
-                        } else {
-                            Modifier
-                        },
-                    ),
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.Black.copy(alpha = 0.82f),
+                                Color.Black.copy(alpha = 0.45f),
+                                Color.Transparent,
+                            ),
+                        ),
+                    )
+                    .then(if (!preferTvQuality) Modifier.statusBarsPadding() else Modifier)
+                    .padding(horizontal = if (preferTvQuality) 24.dp else 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                FawaIcon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.back),
-                    tint = Color.White,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .size(FawaIconSizes.touchTarget)
+                            .then(
+                                if (preferTvQuality) {
+                                    Modifier
+                                        .focusable(interactionSource = backInteraction)
+                                        .tvClickOnCenter(onBack)
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                    ) {
+                        FawaIcon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.back),
+                            tint = Color.White,
+                        )
+                    }
+
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(top = 2.dp),
+                        ) {
+                            EventStatusBadge(status = EventStatus.LIVE)
+                            if (!videoQualityLabel.isNullOrBlank()) {
+                                Surface(
+                                    color = PlexColors.badgeOverlay,
+                                    shape = RoundedCornerShape(6.dp),
+                                    border = BorderStroke(0.5.dp, PlexColors.divider),
+                                ) {
+                                    Text(
+                                        text = videoQualityLabel,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = PlexColors.accentBright,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    PlayerHudPill(
+                        label = stringResource(aspectOption.labelRes),
+                        selected = aspectOption != AspectOption.FIT,
+                        tvMode = preferTvQuality,
+                        icon = {
+                            FawaIcon(
+                                Icons.Default.AspectRatio,
+                                contentDescription = null,
+                                size = 16.dp,
+                                tint = if (aspectOption != AspectOption.FIT) PlexColors.canvas else Color.White,
+                            )
+                        },
+                        onClick = {
+                            aspectOption = aspectOption.next()
+                            playerViewRef?.showController()
+                        },
+                    )
+
+                    PlayerHudPill(
+                        label = stringResource(R.string.refresh),
+                        selected = false,
+                        tvMode = preferTvQuality,
+                        icon = {
+                            FawaIcon(
+                                Icons.Default.Refresh,
+                                contentDescription = null,
+                                size = 16.dp,
+                                tint = Color.White,
+                            )
+                        },
+                        onClick = {
+                            onRefreshStream()
+                            playerViewRef?.showController()
+                        },
+                    )
+                }
+
+                if (streamSources.size > 1) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(start = 8.dp, bottom = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        streamSources.forEachIndexed { index, source ->
+                            PlayerHudPill(
+                                label = source.label,
+                                selected = index == activeStreamIndex,
+                                tvMode = preferTvQuality,
+                                onClick = {
+                                    onSelectStream(index)
+                                    playerViewRef?.showController()
+                                },
+                            )
+                        }
+                    }
+                }
             }
         }
     }
 
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
+    }
+}
+
+@Composable
+private fun PlayerHudPill(
+    label: String,
+    selected: Boolean,
+    tvMode: Boolean,
+    onClick: () -> Unit,
+    icon: (@Composable () -> Unit)? = null,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    Surface(
+        onClick = onClick,
+        interactionSource = interaction,
+        shape = RoundedCornerShape(10.dp),
+        color = when {
+            selected -> PlexColors.accent
+            focused -> PlexColors.cardElevated
+            else -> PlexColors.badgeOverlay
+        },
+        border = BorderStroke(
+            width = if (focused && tvMode) TvFocusStyles.focusBorder else 0.75.dp,
+            color = when {
+                focused -> TvFocusStyles.focusGlow
+                selected -> PlexColors.accent
+                else -> Color.White.copy(alpha = 0.22f)
+            },
+        ),
+        modifier = if (tvMode) Modifier.tvClickOnCenter(onClick) else Modifier,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            icon?.invoke()
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) PlexColors.canvas else Color.White,
+                maxLines = 1,
+            )
+        }
     }
 }
 

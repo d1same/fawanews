@@ -124,7 +124,7 @@ fun MobileNavigationDrawer(
                     )
                 }
             }
-            if (selectedTab != HomeTab.SCORES && liveCategories.isNotEmpty()) {
+            if (selectedTab == HomeTab.LIVE && liveCategories.isNotEmpty()) {
                 HorizontalDivider(Modifier.padding(vertical = 16.dp, horizontal = 28.dp))
                 Text(
                     stringResource(R.string.menu_sports),

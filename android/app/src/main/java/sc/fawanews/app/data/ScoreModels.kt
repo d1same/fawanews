@@ -19,6 +19,7 @@ data class ScoreGame(
     val broadcastLabel: String?,
     val startTimeLabel: String?,
     val streamPagePath: String? = null,
+    val kickoffEpochMillis: Long? = null,
 )
 
 /**

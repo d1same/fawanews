@@ -26,13 +26,18 @@ import sc.fawanews.app.data.StreamRequestHeaders
 @UnstableApi
 object FawaPlayerFactory {
 
-    fun create(context: Context, preferTvQuality: Boolean = false, safeDecoding: Boolean = false): ExoPlayer {
+    fun create(
+        context: Context,
+        preferTvQuality: Boolean = false,
+        safeDecoding: Boolean = false,
+        requestHeaders: Map<String, String> = StreamRequestHeaders.properties,
+    ): ExoPlayer {
         val dataSourceFactory = DefaultHttpDataSource.Factory()
             .setUserAgent(StreamRequestHeaders.USER_AGENT)
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(15_000)
             .setReadTimeoutMs(20_000)
-            .setDefaultRequestProperties(StreamRequestHeaders.properties)
+            .setDefaultRequestProperties(requestHeaders)
 
         val loadErrorPolicy = DefaultLoadErrorHandlingPolicy(LOAD_RETRIES)
 

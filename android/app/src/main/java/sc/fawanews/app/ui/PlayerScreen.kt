@@ -1,6 +1,7 @@
 package sc.fawanews.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -44,6 +45,7 @@ fun PlayerScreen(
                         .fillMaxSize()
                         .padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
                 ) {
                     Text(state.title, style = MaterialTheme.typography.headlineSmall)
                     Text(
@@ -60,7 +62,7 @@ fun PlayerScreen(
                 NativePlayer(
                     title = state.title,
                     streamUrl = streamUrl,
-                    streamUrls = state.streamUrls,
+                    streamSources = state.streamSources,
                     activeStreamIndex = state.activeStreamIndex,
                     playAttempt = state.playAttempt,
                     isRefreshing = state.isRefreshingStream,
@@ -89,6 +91,11 @@ fun PlayerScreen(
                 onRefresh = onRefreshStream,
                 isRefreshing = state.isRefreshingStream,
                 tvMode = tvMode,
+                leagueLabel = state.leagueLabel,
+                kickoffEpochMillis = state.kickoffEpochMillis,
+                localTimeLabel = state.localTimeLabel,
+                imageUrl = state.imageUrl,
+                channelCount = state.channelPages.size,
             )
         }
         state.streamUrl != null -> {
@@ -96,7 +103,7 @@ fun PlayerScreen(
             NativePlayer(
                 title = state.title,
                 streamUrl = streamUrl,
-                streamUrls = state.streamUrls,
+                streamSources = state.streamSources,
                 activeStreamIndex = state.activeStreamIndex,
                 playAttempt = state.playAttempt,
                 isRefreshing = state.isRefreshingStream,
@@ -116,6 +123,11 @@ fun PlayerScreen(
                 onRefresh = onRefreshStream,
                 isRefreshing = state.isRefreshingStream,
                 tvMode = tvMode,
+                leagueLabel = state.leagueLabel,
+                kickoffEpochMillis = state.kickoffEpochMillis,
+                localTimeLabel = state.localTimeLabel,
+                imageUrl = state.imageUrl,
+                channelCount = state.channelPages.size,
             )
         }
     }

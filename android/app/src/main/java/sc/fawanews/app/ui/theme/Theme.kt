@@ -8,24 +8,30 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
 
-/** Near-black canvas with the Clutch logo's cyan as the accent. */
+/** Near-black broadcast studio canvas with Clutch's electric cyan accent. */
 object PlexColors {
-    val canvas = Color(0xFF0B0B0B)
-    val sidebar = Color(0xFF121212)
-    val card = Color(0xFF1F1F1F)
-    val cardElevated = Color(0xFF2A2A2A)
+    val canvas = Color(0xFF0A0C10)
+    val sidebar = Color(0xFF11141B)
+    val card = Color(0xFF171B24)
+    val cardElevated = Color(0xFF212734)
+    val cardArtworkTop = Color(0xFF1E2533)
+    val cardArtworkBottom = Color(0xFF12161F)
     val accent = Color(0xFF00F2FC)
     val accentBright = Color(0xFF7CF8FF)
     val accentMuted = Color(0xFF00A9B5)
-    val textPrimary = Color(0xFFF3F3F3)
-    val textSecondary = Color(0xFF9A9A9A)
-    val divider = Color(0xFF333333)
+    val textPrimary = Color(0xFFF4F6FA)
+    val textSecondary = Color(0xFF9AA3B2)
+    val divider = Color(0xFF2A3140)
     val liveRed = Color(0xFFE53935)
+    val comingSoonAmber = Color(0xFFFFB74D)
+    val comingSoonSurface = Color(0xFF332612)
+    val finalSlate = Color(0xFF2A3242)
+    val badgeOverlay = Color(0xCC0D1118)
 }
 
 private val MobileDark = darkColorScheme(
     primary = PlexColors.accent,
-    onPrimary = Color(0xFF1A1A1A),
+    onPrimary = Color(0xFF0B1216),
     secondary = PlexColors.accentMuted,
     background = PlexColors.canvas,
     surface = PlexColors.card,
@@ -33,11 +39,13 @@ private val MobileDark = darkColorScheme(
     onSurface = PlexColors.textPrimary,
     surfaceVariant = PlexColors.cardElevated,
     outline = PlexColors.divider,
+    error = PlexColors.liveRed,
+    onError = Color.White,
 )
 
 private val TvDark = darkColorScheme(
     primary = PlexColors.accent,
-    onPrimary = Color(0xFF1A1A1A),
+    onPrimary = Color(0xFF0B1216),
     secondary = PlexColors.accentBright,
     background = PlexColors.canvas,
     surface = PlexColors.card,
@@ -46,6 +54,7 @@ private val TvDark = darkColorScheme(
     surfaceVariant = PlexColors.sidebar,
     outline = PlexColors.divider,
     error = PlexColors.liveRed,
+    onError = Color.White,
 )
 
 private val TvTypography = Typography(
