@@ -107,6 +107,7 @@ private fun TvSearchBar(
     downFocusRequester: FocusRequester? = null,
 ) {
     val fieldFocusRequester = remember { FocusRequester() }
+    val clearFocusRequester = remember { FocusRequester() }
     val attachFocus = searchFocusRequester ?: fieldFocusRequester
     val fieldShape = RoundedCornerShape(12.dp)
     val searchDown = downFocusRequester ?: gridFocusRequester
@@ -123,7 +124,9 @@ private fun TvSearchBar(
                 if (menuFocusRequester != null) {
                     left = menuFocusRequester
                 }
-                if (gridFocusRequester != null) {
+                if (query.isNotEmpty()) {
+                    right = clearFocusRequester
+                } else if (gridFocusRequester != null) {
                     right = gridFocusRequester
                 }
                 if (searchDown != null) {
@@ -145,7 +148,16 @@ private fun TvSearchBar(
         },
         trailingIcon = {
             if (query.isNotEmpty()) {
-                TvClearButton(onClick = { onQueryChange("") }) {
+                TvClearButton(
+                    onClick = { onQueryChange("") },
+                    modifier = Modifier
+                        .focusRequester(clearFocusRequester)
+                        .focusProperties {
+                            left = attachFocus
+                            if (gridFocusRequester != null) right = gridFocusRequester
+                            if (searchDown != null) down = searchDown
+                        },
+                ) {
                     FawaIcon(
                         Icons.Default.Close,
                         contentDescription = stringResource(R.string.search_clear),

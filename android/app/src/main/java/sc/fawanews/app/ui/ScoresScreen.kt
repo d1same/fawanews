@@ -240,7 +240,7 @@ fun ScoresScreen(
                                                     },
                                                 )
                                                 .then(
-                                                    if (forTv && isFirstCard && searchUpFocusRequester != null) {
+                                                    if (forTv && rowIndex == 0 && searchUpFocusRequester != null) {
                                                         Modifier.focusProperties { up = searchUpFocusRequester }
                                                     } else {
                                                         Modifier

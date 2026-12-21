@@ -3,6 +3,7 @@ package sc.fawanews.app.player
 import android.util.Log
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.foundation.BorderStroke
@@ -21,10 +22,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
@@ -36,6 +40,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -43,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -66,6 +72,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.R as MediaUiR
+import kotlinx.coroutines.delay
 import sc.fawanews.app.R
 import sc.fawanews.app.data.EventStatus
 import sc.fawanews.app.data.StreamRequestHeaders
@@ -87,6 +94,8 @@ private enum class AspectOption(val resizeMode: Int, val labelRes: Int) {
     fun next(): AspectOption = entries[(ordinal + 1) % entries.size]
 }
 
+private const val TV_HUD_AUTO_HIDE_MS = 5_000L
+
 @OptIn(UnstableApi::class)
 @Composable
 fun NativePlayer(
@@ -106,13 +115,24 @@ fun NativePlayer(
     onFullscreenChange: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
-    val focusRequester = remember { FocusRequester() }
+    val preferTvQuality = context.isTelevision()
+    val rootFocusRequester = remember { FocusRequester() }
+    val backButtonFocus = remember { FocusRequester() }
+    val aspectButtonFocus = remember { FocusRequester() }
+    val refreshButtonFocus = remember { FocusRequester() }
+    val playPauseFocus = remember { FocusRequester() }
+    val sourceFocusRequesters = remember(streamSources.size) {
+        List(streamSources.size) { FocusRequester() }
+    }
+
     var isFullscreen by remember { mutableStateOf(false) }
     var aspectOption by remember { mutableStateOf(AspectOption.FIT) }
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
     var controlsVisible by remember { mutableStateOf(true) }
-    val preferTvQuality = context.isTelevision()
-    val backInteraction = remember { MutableInteractionSource() }
+    var tvHudInteractionTick by remember { mutableLongStateOf(0L) }
+    var isPlaying by remember { mutableStateOf(true) }
+    var suppressNextCenterKeyUp by remember { mutableStateOf(false) }
+
     val activeSource = streamSources.getOrNull(activeStreamIndex)
     val requestHeaders = remember(activeSource?.referer, activeSource?.includeOrigin) {
         StreamRequestHeaders.forSource(
@@ -172,6 +192,48 @@ fun NativePlayer(
         }
     }
 
+    fun pokeHud() {
+        controlsVisible = true
+        if (preferTvQuality) {
+            tvHudInteractionTick = System.currentTimeMillis()
+        } else {
+            playerViewRef?.showController()
+        }
+    }
+
+    fun togglePlayPause() {
+        if (exoPlayer.isPlaying) {
+            exoPlayer.pause()
+        } else {
+            if (exoPlayer.playbackState == Player.STATE_IDLE) {
+                exoPlayer.prepare()
+            }
+            exoPlayer.play()
+        }
+        pokeHud()
+    }
+
+    // TV HUD auto-hides after 5s of D-pad inactivity while playing; stays visible when paused.
+    LaunchedEffect(preferTvQuality, controlsVisible, tvHudInteractionTick, isPlaying) {
+        if (!preferTvQuality || !controlsVisible || !isPlaying) return@LaunchedEffect
+        delay(TV_HUD_AUTO_HIDE_MS)
+        controlsVisible = false
+    }
+
+    // Move focus deterministically onto the TV HUD when shown, and back to root when hidden.
+    LaunchedEffect(preferTvQuality, controlsVisible, streamSources.size) {
+        if (!preferTvQuality) return@LaunchedEffect
+        delay(40)
+        if (controlsVisible) {
+            val target = sourceFocusRequesters.getOrNull(activeStreamIndex)
+                ?.takeIf { streamSources.size > 1 }
+                ?: playPauseFocus
+            runCatching { target.requestFocus() }
+        } else {
+            runCatching { rootFocusRequester.requestFocus() }
+        }
+    }
+
     LaunchedEffect(streamUrl, playAttempt) {
         frozenCount = 0
         endlessBufferingCount = 0
@@ -204,8 +266,9 @@ fun NativePlayer(
                 onPlayerError()
             }
 
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                playerViewRef?.keepScreenOn = isPlaying
+            override fun onIsPlayingChanged(playing: Boolean) {
+                isPlaying = playing
+                playerViewRef?.keepScreenOn = playing
             }
         }
         exoPlayer.addListener(listener)
@@ -244,20 +307,81 @@ fun NativePlayer(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
-            .focusRequester(focusRequester)
+            .focusRequester(rootFocusRequester)
             .focusable()
             .onPreviewKeyEvent { event ->
-                if (event.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_BACK &&
-                    event.nativeKeyEvent.action == KeyEvent.ACTION_UP
-                ) {
+                val native = event.nativeKeyEvent
+                val code = native.keyCode
+                if (code == KeyEvent.KEYCODE_BACK && native.action == KeyEvent.ACTION_UP) {
                     onBack()
-                    true
-                } else {
-                    if (event.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
+                    return@onPreviewKeyEvent true
+                }
+                if (!preferTvQuality) {
+                    if (native.action == KeyEvent.ACTION_DOWN) {
                         playerViewRef?.showController()
                     }
-                    false
+                    return@onPreviewKeyEvent false
                 }
+
+                // Android TV remote handling: keep HUD alive on every key, support CH+/CH- and media keys.
+                val isCenter = code == KeyEvent.KEYCODE_DPAD_CENTER ||
+                    code == KeyEvent.KEYCODE_ENTER ||
+                    code == KeyEvent.KEYCODE_NUMPAD_ENTER ||
+                    code == KeyEvent.KEYCODE_BUTTON_A
+                if (native.action == KeyEvent.ACTION_UP && isCenter && suppressNextCenterKeyUp) {
+                    suppressNextCenterKeyUp = false
+                    return@onPreviewKeyEvent true
+                }
+                if (native.action == KeyEvent.ACTION_DOWN) {
+                    when (code) {
+                        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                            togglePlayPause()
+                            return@onPreviewKeyEvent true
+                        }
+                        KeyEvent.KEYCODE_MEDIA_PLAY -> {
+                            exoPlayer.play()
+                            pokeHud()
+                            return@onPreviewKeyEvent true
+                        }
+                        KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                            exoPlayer.pause()
+                            pokeHud()
+                            return@onPreviewKeyEvent true
+                        }
+                        KeyEvent.KEYCODE_CHANNEL_UP -> {
+                            if (streamSources.size > 1) {
+                                onSelectStream((activeStreamIndex + 1) % streamSources.size)
+                            }
+                            pokeHud()
+                            return@onPreviewKeyEvent true
+                        }
+                        KeyEvent.KEYCODE_CHANNEL_DOWN -> {
+                            if (streamSources.size > 1) {
+                                onSelectStream((activeStreamIndex - 1 + streamSources.size) % streamSources.size)
+                            }
+                            pokeHud()
+                            return@onPreviewKeyEvent true
+                        }
+                        KeyEvent.KEYCODE_MENU -> {
+                            pokeHud()
+                            return@onPreviewKeyEvent true
+                        }
+                    }
+
+                    if (!controlsVisible) {
+                        // First D-pad press when HUD is hidden wakes the HUD (Center also toggles play/pause).
+                        if (isCenter) {
+                            suppressNextCenterKeyUp = true
+                            togglePlayPause()
+                        } else {
+                            pokeHud()
+                        }
+                        return@onPreviewKeyEvent true
+                    }
+                    // HUD is already visible: reset auto-hide timer and let Compose D-pad focus navigate normally.
+                    tvHudInteractionTick = System.currentTimeMillis()
+                }
+                false
             },
     ) {
         AndroidView(
@@ -265,13 +389,24 @@ fun NativePlayer(
             factory = { ctx ->
                 PlayerView(ctx).apply {
                     player = exoPlayer
-                    useController = true
-                    controllerShowTimeoutMs = 4_000
-                    setControllerVisibilityListener(
-                        PlayerView.ControllerVisibilityListener { visibility ->
-                            controlsVisible = visibility == View.VISIBLE
-                        },
-                    )
+                    // On TV, pure-Compose HUD owns all D-pad focus so PlayerView never steals or traps focus.
+                    useController = !preferTvQuality
+                    if (preferTvQuality) {
+                        isFocusable = false
+                        isFocusableInTouchMode = false
+                        descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                    } else {
+                        controllerShowTimeoutMs = 4_000
+                        setControllerVisibilityListener(
+                            PlayerView.ControllerVisibilityListener { visibility ->
+                                controlsVisible = visibility == View.VISIBLE
+                            },
+                        )
+                        setFullscreenButtonClickListener { enteringFullscreen ->
+                            isFullscreen = enteringFullscreen
+                            onFullscreenChange(enteringFullscreen)
+                        }
+                    }
                     setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
                     setShowNextButton(false)
                     setShowPreviousButton(false)
@@ -279,23 +414,17 @@ fun NativePlayer(
                     setShowFastForwardButton(false)
                     resizeMode = aspectOption.resizeMode
                     setArtworkDisplayMode(PlayerView.ARTWORK_DISPLAY_MODE_OFF)
-                    if (preferTvQuality) {
-                        setShowSubtitleButton(false)
-                    } else {
-                        setFullscreenButtonClickListener { enteringFullscreen ->
-                            isFullscreen = enteringFullscreen
-                            onFullscreenChange(enteringFullscreen)
-                        }
+                    if (!preferTvQuality) {
+                        trimPlayerController(this, tv = false)
                     }
-                    trimPlayerController(this, preferTvQuality)
                     playerViewRef = this
                 }
             },
             update = { view ->
                 view.player = exoPlayer
                 view.resizeMode = aspectOption.resizeMode
-                trimPlayerController(view, preferTvQuality)
                 if (!preferTvQuality) {
+                    trimPlayerController(view, tv = false)
                     view.setFullscreenButtonState(isFullscreen)
                 }
             },
@@ -310,6 +439,14 @@ fun NativePlayer(
         }
 
         if (controlsVisible) {
+            val firstSourceFocus = sourceFocusRequesters.getOrNull(activeStreamIndex)
+                ?: sourceFocusRequesters.firstOrNull()
+            val topDownTarget = if (streamSources.size > 1 && firstSourceFocus != null) {
+                firstSourceFocus
+            } else {
+                playPauseFocus
+            }
+
             Column(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -317,41 +454,33 @@ fun NativePlayer(
                     .background(
                         Brush.verticalGradient(
                             listOf(
-                                Color.Black.copy(alpha = 0.82f),
-                                Color.Black.copy(alpha = 0.45f),
+                                Color.Black.copy(alpha = 0.86f),
+                                Color.Black.copy(alpha = 0.48f),
                                 Color.Transparent,
                             ),
                         ),
                     )
                     .then(if (!preferTvQuality) Modifier.statusBarsPadding() else Modifier)
-                    .padding(horizontal = if (preferTvQuality) 24.dp else 10.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(horizontal = if (preferTvQuality) 28.dp else 10.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    IconButton(
+                    PlayerIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.back),
+                        tvMode = preferTvQuality,
                         onClick = onBack,
                         modifier = Modifier
-                            .size(FawaIconSizes.touchTarget)
-                            .then(
-                                if (preferTvQuality) {
-                                    Modifier
-                                        .focusable(interactionSource = backInteraction)
-                                        .tvClickOnCenter(onBack)
-                                } else {
-                                    Modifier
-                                },
-                            ),
-                    ) {
-                        FawaIcon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back),
-                            tint = Color.White,
-                        )
-                    }
+                            .focusRequester(backButtonFocus)
+                            .focusProperties {
+                                right = aspectButtonFocus
+                                if (preferTvQuality) down = topDownTarget
+                            },
+                    )
 
                     Column(Modifier.weight(1f)) {
                         Text(
@@ -389,17 +518,24 @@ fun NativePlayer(
                         label = stringResource(aspectOption.labelRes),
                         selected = aspectOption != AspectOption.FIT,
                         tvMode = preferTvQuality,
-                        icon = {
+                        modifier = Modifier
+                            .focusRequester(aspectButtonFocus)
+                            .focusProperties {
+                                left = backButtonFocus
+                                right = refreshButtonFocus
+                                if (preferTvQuality) down = topDownTarget
+                            },
+                        icon = { tint ->
                             FawaIcon(
                                 Icons.Default.AspectRatio,
                                 contentDescription = null,
                                 size = 16.dp,
-                                tint = if (aspectOption != AspectOption.FIT) PlexColors.canvas else Color.White,
+                                tint = tint,
                             )
                         },
                         onClick = {
                             aspectOption = aspectOption.next()
-                            playerViewRef?.showController()
+                            pokeHud()
                         },
                     )
 
@@ -407,17 +543,23 @@ fun NativePlayer(
                         label = stringResource(R.string.refresh),
                         selected = false,
                         tvMode = preferTvQuality,
-                        icon = {
+                        modifier = Modifier
+                            .focusRequester(refreshButtonFocus)
+                            .focusProperties {
+                                left = aspectButtonFocus
+                                if (preferTvQuality) down = topDownTarget
+                            },
+                        icon = { tint ->
                             FawaIcon(
                                 Icons.Default.Refresh,
                                 contentDescription = null,
                                 size = 16.dp,
-                                tint = Color.White,
+                                tint = tint,
                             )
                         },
                         onClick = {
                             onRefreshStream()
-                            playerViewRef?.showController()
+                            pokeHud()
                         },
                     )
                 }
@@ -432,24 +574,113 @@ fun NativePlayer(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         streamSources.forEachIndexed { index, source ->
+                            val requester = sourceFocusRequesters[index]
                             PlayerHudPill(
                                 label = source.label,
                                 selected = index == activeStreamIndex,
                                 tvMode = preferTvQuality,
+                                modifier = Modifier
+                                    .focusRequester(requester)
+                                    .focusProperties {
+                                        up = backButtonFocus
+                                        if (preferTvQuality) down = playPauseFocus
+                                        if (index > 0) left = sourceFocusRequesters[index - 1]
+                                        if (index < sourceFocusRequesters.lastIndex) {
+                                            right = sourceFocusRequesters[index + 1]
+                                        }
+                                    },
                                 onClick = {
                                     onSelectStream(index)
-                                    playerViewRef?.showController()
+                                    pokeHud()
                                 },
                             )
                         }
                     }
                 }
             }
+
+            // Pure-Compose bottom transport bar on Android TV (reliable D-pad Play/Pause + hints).
+            if (preferTvQuality) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.Transparent,
+                                    Color.Black.copy(alpha = 0.78f),
+                                ),
+                            ),
+                        )
+                        .padding(horizontal = 28.dp, vertical = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    PlayerIconButton(
+                        icon = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = stringResource(
+                            if (isPlaying) R.string.player_pause else R.string.player_play,
+                        ),
+                        tvMode = true,
+                        onClick = ::togglePlayPause,
+                        modifier = Modifier
+                            .focusRequester(playPauseFocus)
+                            .focusProperties {
+                                up = if (streamSources.size > 1 && firstSourceFocus != null) {
+                                    firstSourceFocus
+                                } else {
+                                    backButtonFocus
+                                }
+                            },
+                    )
+                    Text(
+                        text = if (streamSources.size > 1) {
+                            stringResource(R.string.player_hint_tv_channels)
+                        } else {
+                            stringResource(R.string.player_hint_tv)
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = PlexColors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
+}
 
-    LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
+@Composable
+private fun PlayerIconButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    tvMode: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    Surface(
+        onClick = onClick,
+        interactionSource = interaction,
+        shape = CircleShape,
+        color = if (focused) PlexColors.accent else PlexColors.badgeOverlay,
+        border = BorderStroke(
+            width = if (focused && tvMode) TvFocusStyles.focusBorder else 0.75.dp,
+            color = if (focused) TvFocusStyles.focusGlow else Color.White.copy(alpha = 0.22f),
+        ),
+        modifier = modifier
+            .size(FawaIconSizes.touchTarget)
+            .then(if (tvMode) Modifier.tvClickOnCenter(onClick) else Modifier),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            FawaIcon(
+                icon,
+                contentDescription = contentDescription,
+                tint = if (focused) PlexColors.canvas else Color.White,
+            )
+        }
     }
 }
 
@@ -459,40 +690,42 @@ private fun PlayerHudPill(
     selected: Boolean,
     tvMode: Boolean,
     onClick: () -> Unit,
-    icon: (@Composable () -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    icon: (@Composable (Color) -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    val contentColor = if (selected || focused) PlexColors.canvas else Color.White
     Surface(
         onClick = onClick,
         interactionSource = interaction,
         shape = RoundedCornerShape(10.dp),
         color = when {
+            focused -> PlexColors.accentBright
             selected -> PlexColors.accent
-            focused -> PlexColors.cardElevated
             else -> PlexColors.badgeOverlay
         },
         border = BorderStroke(
             width = if (focused && tvMode) TvFocusStyles.focusBorder else 0.75.dp,
             color = when {
-                focused -> TvFocusStyles.focusGlow
+                focused -> Color.White
                 selected -> PlexColors.accent
-                else -> Color.White.copy(alpha = 0.22f)
+                else -> Color.White.copy(alpha = 0.25f)
             },
         ),
-        modifier = if (tvMode) Modifier.tvClickOnCenter(onClick) else Modifier,
+        modifier = modifier.then(if (tvMode) Modifier.tvClickOnCenter(onClick) else Modifier),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            icon?.invoke()
+            icon?.invoke(contentColor)
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.Medium,
-                color = if (selected) PlexColors.canvas else Color.White,
+                color = contentColor,
                 maxLines = 1,
             )
         }

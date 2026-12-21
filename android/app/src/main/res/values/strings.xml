@@ -53,7 +53,10 @@
     <string name="starts_in_label">KICKOFF IN</string>
     <string name="stream_option">Source %1$d</string>
     <string name="player_hint">Tap video for play/pause · Settings = quality</string>
-    <string name="player_hint_tv">D-pad OK = play/pause · Settings up to 2K</string>
+    <string name="player_hint_tv">OK: Play/Pause · Up: Aspect &amp; Refresh · Back: Exit</string>
+    <string name="player_hint_tv_channels">D-pad Left/Right: Switch channel · Up/Down: Controls · Back: Exit</string>
+    <string name="player_play">Play</string>
+    <string name="player_pause">Pause</string>
     <string name="stream_waiting_body">Stream hasn\'t started yet. Checking automatically every 30s — playback will start as soon as it goes live.</string>
     <string name="stream_waiting_body_multi">Monitoring %1$d channels every 30s — playback will start automatically as soon as any stream goes live.</string>
     <string name="select_quality">Video quality</string>

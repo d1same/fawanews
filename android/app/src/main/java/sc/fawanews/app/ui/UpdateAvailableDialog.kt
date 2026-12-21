@@ -1,6 +1,8 @@
 package sc.fawanews.app.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -154,9 +157,17 @@ fun UpdateAvailableDialog(
             }
         },
         confirmButton = {
+            val confirmInteraction = remember { MutableInteractionSource() }
+            val confirmFocused by confirmInteraction.collectIsFocusedAsState()
             Button(
                 onClick = onUpdate,
                 enabled = !downloading,
+                interactionSource = confirmInteraction,
+                border = if (confirmFocused && tvMode) {
+                    BorderStroke(TvFocusStyles.focusBorder, TvFocusStyles.focusGlow)
+                } else {
+                    null
+                },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = PlexColors.accent,
                     contentColor = PlexColors.canvas,
@@ -190,14 +201,25 @@ fun UpdateAvailableDialog(
             }
         },
         dismissButton = {
+            val dismissInteraction = remember { MutableInteractionSource() }
+            val dismissFocused by dismissInteraction.collectIsFocusedAsState()
             TextButton(
                 onClick = onLater,
                 enabled = !downloading,
+                interactionSource = dismissInteraction,
+                border = if (dismissFocused && tvMode) {
+                    BorderStroke(TvFocusStyles.focusBorder, TvFocusStyles.focusGlow)
+                } else {
+                    null
+                },
                 modifier = Modifier
                     .padding(end = 4.dp)
                     .then(if (tvMode) Modifier.tvClickOnCenter(onLater) else Modifier),
             ) {
-                Text(stringResource(R.string.update_later), color = PlexColors.textSecondary)
+                Text(
+                    stringResource(R.string.update_later),
+                    color = if (dismissFocused) PlexColors.accentBright else PlexColors.textSecondary,
+                )
             }
         },
     )

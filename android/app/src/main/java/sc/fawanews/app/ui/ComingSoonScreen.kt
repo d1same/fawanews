@@ -247,9 +247,8 @@ private fun StreamActionButton(
         Button(
             onClick = onClick,
             enabled = !loading,
-            modifier = modifier
-                .focusable(interactionSource = interaction)
-                .tvClickOnCenter(onClick),
+            interactionSource = interaction,
+            modifier = modifier.tvClickOnCenter(onClick),
             shape = shape,
             colors = ButtonDefaults.buttonColors(
                 containerColor = PlexColors.accent,
@@ -286,9 +285,8 @@ private fun StreamActionButton(
     } else {
         OutlinedButton(
             onClick = onClick,
-            modifier = modifier
-                .focusable(interactionSource = interaction)
-                .tvClickOnCenter(onClick),
+            interactionSource = interaction,
+            modifier = modifier.tvClickOnCenter(onClick),
             shape = shape,
             colors = ButtonDefaults.outlinedButtonColors(
                 contentColor = PlexColors.textPrimary,

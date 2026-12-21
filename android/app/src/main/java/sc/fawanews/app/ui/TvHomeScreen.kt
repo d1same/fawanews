@@ -3,6 +3,8 @@ package sc.fawanews.app.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -33,6 +36,7 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -351,9 +355,22 @@ fun TvHomeScreen(
                     ) {
                         Text(stringResource(R.string.error_load), color = MaterialTheme.colorScheme.error)
                         Spacer(Modifier.height(14.dp))
+                        val retryInteraction = remember { MutableInteractionSource() }
+                        val retryFocused by retryInteraction.collectIsFocusedAsState()
                         Button(
                             onClick = onRefresh,
-                            modifier = Modifier.tvClickOnCenter(onRefresh),
+                            interactionSource = retryInteraction,
+                            modifier = Modifier
+                                .focusProperties {
+                                    left = menuReturnFocus
+                                    up = searchMicFocus
+                                }
+                                .tvClickOnCenter(onRefresh),
+                            border = if (retryFocused) {
+                                BorderStroke(TvFocusStyles.focusBorder, TvFocusStyles.focusGlow)
+                            } else {
+                                null
+                            },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = PlexColors.accent,
                                 contentColor = PlexColors.canvas,
@@ -385,9 +402,21 @@ fun TvHomeScreen(
                             color = PlexColors.textSecondary,
                         )
                         if (hasActiveFilters) {
+                            val clearInteraction = remember { MutableInteractionSource() }
+                            val clearFocused by clearInteraction.collectIsFocusedAsState()
                             OutlinedButton(
                                 onClick = onClearFilters,
-                                modifier = Modifier.tvClickOnCenter(onClearFilters),
+                                interactionSource = clearInteraction,
+                                modifier = Modifier
+                                    .focusProperties {
+                                        left = menuReturnFocus
+                                        up = searchMicFocus
+                                    }
+                                    .tvClickOnCenter(onClearFilters),
+                                border = BorderStroke(
+                                    width = if (clearFocused) TvFocusStyles.focusBorder else 1.dp,
+                                    color = if (clearFocused) TvFocusStyles.focusGlow else PlexColors.divider,
+                                ),
                             ) {
                                 Text(stringResource(R.string.reset_filters), color = PlexColors.textPrimary)
                             }
@@ -529,20 +558,6 @@ private fun TvSideMenu(
                 onDpadRight = onDpadRight,
                 onFocused = { onMenuFocused(TvMenuFocusKeys.REFRESH) },
             )
-            TvMenuItem(
-                label = if (hasUpdateAvailable) {
-                    stringResource(R.string.update_install)
-                } else {
-                    stringResource(R.string.menu_updates)
-                },
-                selected = hasUpdateAvailable,
-                badge = updateBadgeLabel ?: appVersionLabel.takeIf { it.isNotBlank() }?.let { "v$it" },
-                badgeColor = if (hasUpdateAvailable) PlexColors.accentMuted else PlexColors.divider,
-                onClick = onCheckUpdates,
-                modifier = Modifier.focusRequester(menuFocusFor(TvMenuFocusKeys.UPDATES)),
-                onDpadRight = onDpadRight,
-                onFocused = { onMenuFocused(TvMenuFocusKeys.UPDATES) },
-            )
 
             if (selectedTab == HomeTab.LIVE && totalLiveCount > 0) {
                 Text(
@@ -641,6 +656,22 @@ private fun TvSideMenu(
                     )
                 }
             }
+
+            Spacer(Modifier.height(10.dp))
+            TvMenuItem(
+                label = if (hasUpdateAvailable) {
+                    stringResource(R.string.update_install)
+                } else {
+                    stringResource(R.string.menu_updates)
+                },
+                selected = hasUpdateAvailable,
+                badge = updateBadgeLabel ?: appVersionLabel.takeIf { it.isNotBlank() }?.let { "v$it" },
+                badgeColor = if (hasUpdateAvailable) PlexColors.accentMuted else PlexColors.divider,
+                onClick = onCheckUpdates,
+                modifier = Modifier.focusRequester(menuFocusFor(TvMenuFocusKeys.UPDATES)),
+                onDpadRight = onDpadRight,
+                onFocused = { onMenuFocused(TvMenuFocusKeys.UPDATES) },
+            )
         }
     }
 }
