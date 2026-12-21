@@ -43,6 +43,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import sc.fawanews.app.R
 import sc.fawanews.app.data.EventStatus
@@ -68,7 +69,7 @@ fun EventCard(
         onFocusChange?.invoke(focused)
     }
     val scale by animateFloatAsState(
-        targetValue = if (focused) 1.03f else 1f,
+        targetValue = if (focused) 1.02f else 1f,
         animationSpec = tween(durationMillis = 140),
         label = "cardScale",
     )
@@ -87,6 +88,7 @@ fun EventCard(
         onClick = onClick,
         interactionSource = interactionSource,
         modifier = modifier
+            .zIndex(if (focused) 1f else 0f)
             .scale(scale)
             .tvClickOnCenter(onClick),
         shape = shape,

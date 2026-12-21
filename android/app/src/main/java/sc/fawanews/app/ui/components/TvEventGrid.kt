@@ -91,7 +91,7 @@ fun TvEventGrid(
     Column(
         modifier
             .verticalScroll(scroll)
-            .padding(bottom = 16.dp),
+            .padding(start = 6.dp, end = 6.dp, top = 10.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(gap),
     ) {
         items.chunked(columns).forEachIndexed { rowIndex, row ->
