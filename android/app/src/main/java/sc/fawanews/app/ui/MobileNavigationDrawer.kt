@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.Scoreboard
 import androidx.compose.material.icons.filled.Sports
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +44,9 @@ fun MobileNavigationDrawer(
     onCategorySelect: (String?) -> Unit,
     onScoreLeagueSelect: (String?) -> Unit,
     onNavigate: () -> Unit,
+    appVersionLabel: String = "",
+    updateBadgeLabel: String? = null,
+    onCheckUpdates: () -> Unit = {},
 ) {
     ModalDrawerSheet(
         drawerContainerColor = PlexColors.sidebar,
@@ -151,6 +155,22 @@ fun MobileNavigationDrawer(
                     )
                 }
             }
+
+            HorizontalDivider(Modifier.padding(vertical = 16.dp, horizontal = 28.dp))
+            val updateLabel = when {
+                !updateBadgeLabel.isNullOrBlank() -> updateBadgeLabel
+                appVersionLabel.isNotBlank() -> stringResource(R.string.check_updates_version, appVersionLabel)
+                else -> stringResource(R.string.check_updates)
+            }
+            DrawerTab(
+                label = updateLabel,
+                selected = !updateBadgeLabel.isNullOrBlank() && updateBadgeLabel.startsWith("Update"),
+                icon = { FawaIcon(Icons.Default.SystemUpdate, null) },
+                onClick = {
+                    onCheckUpdates()
+                    onNavigate()
+                },
+            )
         }
     }
 }

@@ -77,6 +77,9 @@ fun MobileHomeScreen(
     onSearchQueryChange: (String) -> Unit,
     onItemClick: (ScheduleItem) -> Unit,
     onScoreGameClick: (sc.fawanews.app.data.ScoreGame) -> Unit,
+    appVersionLabel: String = "",
+    updateBadgeLabel: String? = null,
+    onCheckUpdates: () -> Unit = {},
 ) {
     val listItems = when (state.selectedTab) {
         HomeTab.LIVE -> state.filteredLiveItems
@@ -108,6 +111,9 @@ fun MobileHomeScreen(
                 onCategorySelect = onCategorySelect,
                 onScoreLeagueSelect = onScoreLeagueSelect,
                 onNavigate = closeDrawer,
+                appVersionLabel = appVersionLabel,
+                updateBadgeLabel = updateBadgeLabel,
+                onCheckUpdates = onCheckUpdates,
             )
         },
     ) {

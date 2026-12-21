@@ -21,6 +21,7 @@
     <string name="menu_news">News</string>
     <string name="menu_scores">Scores</string>
     <string name="menu_refresh">Refresh</string>
+    <string name="menu_updates">Updates</string>
     <string name="menu_status">Status</string>
     <string name="scores_source_note">Today\'s live matches · scores refresh automatically</string>
     <string name="scores_empty">No matches on the live list right now.</string>
@@ -35,8 +36,17 @@
     <string name="update_body">Version %1$s is ready. Install it now?</string>
     <string name="update_install">Update</string>
     <string name="update_later">Later</string>
-    <string name="update_downloading">Downloading the update…</string>
-    <string name="update_failed">Could not download the update. Try again next time you open the app.</string>
+    <string name="update_downloading">Downloading update…</string>
+    <string name="update_downloading_progress">Downloading… %1$d%% (%2$s / %3$s)</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_up_to_date">Up to date</string>
+    <string name="update_check_failed">Check failed</string>
+    <string name="check_updates">Check for updates</string>
+    <string name="check_updates_version">Check for updates (v%1$s)</string>
+    <string name="update_permission_hint">Allow Clutch to install apps in Settings, then return here to finish installing.</string>
+    <string name="update_permission_error">Could not open install permission settings on this device.</string>
+    <string name="update_install_failed">Could not open the Android installer for the downloaded APK.</string>
+    <string name="update_failed">Could not download the update. Check your connection and try again.</string>
     <string name="refresh_stream">Refresh stream</string>
     <string name="check_now">Check now</string>
     <string name="scheduled_for">Starts at %1$s</string>

@@ -5,6 +5,7 @@ object TvMenuFocusKeys {
     const val SCORES = "tab_scores"
     const val NEWS = "tab_news"
     const val REFRESH = "action_refresh"
+    const val UPDATES = "action_updates"
     const val STATUS_ALL = "status_all"
     const val STATUS_LIVE = "status_live"
     const val STATUS_SOON = "status_soon"

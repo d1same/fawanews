@@ -7,17 +7,19 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import sc.fawanews.app.ui.FawaViewModel
 import sc.fawanews.app.ui.MobileHomeScreen
@@ -29,6 +31,7 @@ import sc.fawanews.app.ui.components.FawaLoadingScreen
 import sc.fawanews.app.ui.theme.ClutchTheme
 import sc.fawanews.app.update.AppRelease
 import sc.fawanews.app.update.GithubAppUpdate
+import sc.fawanews.app.update.UpdateCheckResult
 import sc.fawanews.app.update.canInstallPackages
 import sc.fawanews.app.update.installDownloadedApk
 import sc.fawanews.app.update.openInstallPermissionSettings
@@ -78,11 +81,76 @@ class MainActivity : ComponentActivity() {
                         fullscreen = playerFullscreen,
                     )
                 }
+
+                val updater = remember { GithubAppUpdate() }
+                var availableRelease by remember { mutableStateOf<AppRelease?>(null) }
+                var showUpdateDialog by remember { mutableStateOf(false) }
+                var checkingUpdates by remember { mutableStateOf(false) }
+                var updateStatusBanner by remember { mutableStateOf<String?>(null) }
+                var lastUpdateCheckMillis by remember { mutableLongStateOf(0L) }
+                var updateBusy by remember { mutableStateOf(false) }
+                var downloadedBytes by remember { mutableLongStateOf(0L) }
+                var totalBytes by remember { mutableLongStateOf(-1L) }
+                var updateError by remember { mutableStateOf<String?>(null) }
+                var pendingApk by remember { mutableStateOf<File?>(null) }
+                val updateScope = rememberCoroutineScope()
+
+                fun runUpdateCheck(manual: Boolean) {
+                    if (checkingUpdates || updateBusy) return
+                    val known = availableRelease
+                    if (manual && known != null) {
+                        updateError = null
+                        showUpdateDialog = true
+                        return
+                    }
+                    checkingUpdates = true
+                    if (manual) updateStatusBanner = activity.getString(R.string.update_checking)
+                    updateScope.launch {
+                        lastUpdateCheckMillis = System.currentTimeMillis()
+                        val result = updater.checkForUpdate(BuildConfig.VERSION_NAME)
+                        checkingUpdates = false
+                        when (result) {
+                            is UpdateCheckResult.Available -> {
+                                availableRelease = result.release
+                                updateError = null
+                                updateStatusBanner = null
+                                showUpdateDialog = true
+                            }
+                            UpdateCheckResult.UpToDate -> {
+                                availableRelease = null
+                                if (manual) {
+                                    updateStatusBanner = activity.getString(R.string.update_up_to_date)
+                                    delay(4_000L)
+                                    if (updateStatusBanner == activity.getString(R.string.update_up_to_date)) {
+                                        updateStatusBanner = null
+                                    }
+                                }
+                            }
+                            is UpdateCheckResult.Error -> {
+                                if (manual) {
+                                    updateStatusBanner = activity.getString(R.string.update_check_failed)
+                                    delay(4_000L)
+                                    if (updateStatusBanner == activity.getString(R.string.update_check_failed)) {
+                                        updateStatusBanner = null
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 val lifecycleOwner = LocalLifecycleOwner.current
                 DisposableEffect(lifecycleOwner, vm) {
                     val observer = LifecycleEventObserver { _, event ->
                         when (event) {
-                            Lifecycle.Event.ON_RESUME -> vm.onAppResumed()
+                            Lifecycle.Event.ON_RESUME -> {
+                                vm.onAppResumed()
+                                // Long-running TV installs re-check for new releases automatically every 6h.
+                                val elapsed = System.currentTimeMillis() - lastUpdateCheckMillis
+                                if (lastUpdateCheckMillis > 0L && elapsed >= AUTO_UPDATE_INTERVAL_MS) {
+                                    runUpdateCheck(manual = false)
+                                }
+                            }
                             Lifecycle.Event.ON_STOP -> vm.onAppStopped()
                             else -> Unit
                         }
@@ -91,25 +159,31 @@ class MainActivity : ComponentActivity() {
                     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
                 }
 
-                var updateOffer by remember { mutableStateOf<AppRelease?>(null) }
-                var updateBusy by remember { mutableStateOf(false) }
-                var updateError by remember { mutableStateOf<String?>(null) }
-                var pendingApk by remember { mutableStateOf<File?>(null) }
-                val updateScope = rememberCoroutineScope()
                 LaunchedEffect(Unit) {
-                    updateOffer = GithubAppUpdate().latestNewerThan(BuildConfig.VERSION_NAME)
+                    runUpdateCheck(manual = false)
                 }
+
                 DisposableEffect(lifecycleOwner) {
                     val installObserver = LifecycleEventObserver { _, event ->
                         if (event != Lifecycle.Event.ON_RESUME) return@LifecycleEventObserver
                         val apk = pendingApk ?: return@LifecycleEventObserver
                         if (!canInstallPackages(activity)) return@LifecycleEventObserver
-                        installDownloadedApk(activity, apk)
+                        val launched = installDownloadedApk(activity, apk)
                         pendingApk = null
-                        updateOffer = null
+                        if (launched) {
+                            showUpdateDialog = false
+                        } else {
+                            updateError = activity.getString(R.string.update_install_failed)
+                        }
                     }
                     lifecycleOwner.lifecycle.addObserver(installObserver)
                     onDispose { lifecycleOwner.lifecycle.removeObserver(installObserver) }
+                }
+
+                val updateMenuLabel = when {
+                    updateStatusBanner != null -> updateStatusBanner
+                    availableRelease != null -> "Update v${availableRelease!!.versionName}"
+                    else -> null
                 }
 
                 val showStartupLoading =
@@ -151,6 +225,10 @@ class MainActivity : ComponentActivity() {
                         onTvScoreGameFocused = vm::onTvScoreGameFocused,
                         onScoreGameClick = vm::openScoreGame,
                         onClearFocusRequest = vm::clearTvFocusRequest,
+                        appVersionLabel = BuildConfig.VERSION_NAME,
+                        updateBadgeLabel = updateMenuLabel,
+                        hasUpdateAvailable = availableRelease != null,
+                        onCheckUpdates = { runUpdateCheck(manual = true) },
                     )
                 } else {
                     MobileHomeScreen(
@@ -166,26 +244,54 @@ class MainActivity : ComponentActivity() {
                         onSearchQueryChange = vm::setSearchQuery,
                         onItemClick = vm::openItem,
                         onScoreGameClick = vm::openScoreGame,
+                        appVersionLabel = BuildConfig.VERSION_NAME,
+                        updateBadgeLabel = updateMenuLabel,
+                        onCheckUpdates = { runUpdateCheck(manual = true) },
                     )
                 }
 
-                updateOffer?.let { release ->
+                val activeRelease = if (showUpdateDialog) availableRelease else null
+                activeRelease?.let { release ->
                     UpdateAvailableDialog(
                         versionName = release.versionName,
+                        releaseNotes = release.releaseNotes,
                         downloading = updateBusy,
+                        downloadedBytes = downloadedBytes,
+                        totalBytes = totalBytes,
+                        awaitingPermission = pendingApk != null,
                         error = updateError,
                         tvMode = isTv,
                         onLater = {
-                            updateOffer = null
+                            showUpdateDialog = false
                             updateError = null
+                            pendingApk = null
                         },
                         onUpdate = {
                             if (updateBusy) return@UpdateAvailableDialog
+                            val readyApk = pendingApk
+                            if (readyApk != null && readyApk.exists()) {
+                                if (canInstallPackages(activity)) {
+                                    if (installDownloadedApk(activity, readyApk)) {
+                                        pendingApk = null
+                                        showUpdateDialog = false
+                                    } else {
+                                        updateError = activity.getString(R.string.update_install_failed)
+                                    }
+                                } else if (!openInstallPermissionSettings(activity)) {
+                                    updateError = activity.getString(R.string.update_permission_error)
+                                }
+                                return@UpdateAvailableDialog
+                            }
                             updateBusy = true
                             updateError = null
+                            downloadedBytes = 0L
+                            totalBytes = release.apkSizeBytes ?: -1L
                             updateScope.launch {
                                 val apk = runCatching {
-                                    GithubAppUpdate().download(release, activity.cacheDir)
+                                    updater.download(release, activity.cacheDir) { done, total ->
+                                        downloadedBytes = done
+                                        if (total > 0L) totalBytes = total
+                                    }
                                 }.getOrNull()
                                 updateBusy = false
                                 if (apk == null) {
@@ -193,11 +299,16 @@ class MainActivity : ComponentActivity() {
                                     return@launch
                                 }
                                 if (canInstallPackages(activity)) {
-                                    installDownloadedApk(activity, apk)
-                                    updateOffer = null
+                                    if (installDownloadedApk(activity, apk)) {
+                                        showUpdateDialog = false
+                                    } else {
+                                        updateError = activity.getString(R.string.update_install_failed)
+                                    }
                                 } else {
                                     pendingApk = apk
-                                    openInstallPermissionSettings(activity)
+                                    if (!openInstallPermissionSettings(activity)) {
+                                        updateError = activity.getString(R.string.update_permission_error)
+                                    }
                                 }
                             }
                         },
@@ -205,5 +316,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private companion object {
+        const val AUTO_UPDATE_INTERVAL_MS = 6 * 60 * 60 * 1000L
     }
 }

@@ -80,6 +80,10 @@ fun TvHomeScreen(
     onTvScoreGameFocused: (String) -> Unit,
     onScoreGameClick: (sc.fawanews.app.data.ScoreGame) -> Unit,
     onClearFocusRequest: () -> Unit,
+    appVersionLabel: String = "",
+    updateBadgeLabel: String? = null,
+    hasUpdateAvailable: Boolean = false,
+    onCheckUpdates: () -> Unit = {},
 ) {
     val listItems = when (state.selectedTab) {
         HomeTab.LIVE -> state.filteredLiveItems
@@ -217,6 +221,10 @@ fun TvHomeScreen(
             onCategorySelect = onCategorySelect,
             onScoreLeagueSelect = onScoreLeagueSelect,
             onRefresh = { if (isScores) onScoresRefresh() else onRefresh() },
+            appVersionLabel = appVersionLabel,
+            updateBadgeLabel = updateBadgeLabel,
+            hasUpdateAvailable = hasUpdateAvailable,
+            onCheckUpdates = onCheckUpdates,
             menuFocusFor = ::menuFocusFor,
             onMenuFocused = onTvMenuFocused,
             onDpadRight = ::moveRightFromMenu,
@@ -458,6 +466,10 @@ private fun TvSideMenu(
     onCategorySelect: (String?) -> Unit,
     onScoreLeagueSelect: (String?) -> Unit,
     onRefresh: () -> Unit,
+    appVersionLabel: String,
+    updateBadgeLabel: String?,
+    hasUpdateAvailable: Boolean,
+    onCheckUpdates: () -> Unit,
     menuFocusFor: (String) -> FocusRequester,
     onMenuFocused: (String) -> Unit,
     onDpadRight: () -> Unit,
@@ -516,6 +528,20 @@ private fun TvSideMenu(
                 modifier = Modifier.focusRequester(menuFocusFor(TvMenuFocusKeys.REFRESH)),
                 onDpadRight = onDpadRight,
                 onFocused = { onMenuFocused(TvMenuFocusKeys.REFRESH) },
+            )
+            TvMenuItem(
+                label = if (hasUpdateAvailable) {
+                    stringResource(R.string.update_install)
+                } else {
+                    stringResource(R.string.menu_updates)
+                },
+                selected = hasUpdateAvailable,
+                badge = updateBadgeLabel ?: appVersionLabel.takeIf { it.isNotBlank() }?.let { "v$it" },
+                badgeColor = if (hasUpdateAvailable) PlexColors.accentMuted else PlexColors.divider,
+                onClick = onCheckUpdates,
+                modifier = Modifier.focusRequester(menuFocusFor(TvMenuFocusKeys.UPDATES)),
+                onDpadRight = onDpadRight,
+                onFocused = { onMenuFocused(TvMenuFocusKeys.UPDATES) },
             )
 
             if (selectedTab == HomeTab.LIVE && totalLiveCount > 0) {

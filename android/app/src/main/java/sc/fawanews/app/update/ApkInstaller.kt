@@ -13,15 +13,30 @@ fun canInstallPackages(context: Context): Boolean {
     return context.packageManager.canRequestPackageInstalls()
 }
 
-fun openInstallPermissionSettings(context: Context) {
-    val intent = Intent(
-        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-        Uri.parse("package:${context.packageName}"),
-    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    context.startActivity(intent)
+/**
+ * Opens Android's "Install unknown apps" screen for Clutch, falling back safely to app details
+ * or security settings on Android TV builds that omit the per-app unknown-sources activity.
+ */
+fun openInstallPermissionSettings(context: Context): Boolean {
+    val intents = listOf(
+        Intent(
+            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+            Uri.parse("package:${context.packageName}"),
+        ),
+        Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.parse("package:${context.packageName}"),
+        ),
+        Intent(Settings.ACTION_SECURITY_SETTINGS),
+    )
+    for (intent in intents) {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { context.startActivity(intent) }.isSuccess) return true
+    }
+    return false
 }
 
-fun installDownloadedApk(context: Context, apk: File) {
+fun installDownloadedApk(context: Context, apk: File): Boolean {
     val uri = FileProvider.getUriForFile(
         context,
         "${context.packageName}.fileprovider",
@@ -32,5 +47,5 @@ fun installDownloadedApk(context: Context, apk: File) {
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
-    context.startActivity(intent)
+    return runCatching { context.startActivity(intent) }.isSuccess
 }
